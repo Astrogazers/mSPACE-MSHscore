@@ -22,31 +22,40 @@
     {
       "order": 1,
       "pyradiomics_feature_name": "original_shape_Maximum3DDiameter",
-      "filter_subband": "original (3D shape)",
-      "standardization": "z-scored using training-cohort (n=438) mean and SD prior to Cox combination",
+      "filter_subband": "original (3D shape, mm)",
+      "training_cohort_mean": 58.4216,
+      "training_cohort_sd": 14.1608,
+      "standardization": "z = (x - 58.4216) / 14.1608 (training cohort, n=438)",
       "training_refitted_cox_beta_per_sd": 0.284
     },
     {
       "order": 2,
       "pyradiomics_feature_name": "wavelet-LHL_firstorder_Kurtosis",
       "filter_subband": "3D Coiflet-1 wavelet LHL",
-      "standardization": "z-scored using training-cohort (n=438) mean and SD prior to Cox combination",
+      "training_cohort_mean": 4.1835,
+      "training_cohort_sd": 1.3512,
+      "standardization": "z = (x - 4.1835) / 1.3512 (training cohort, n=438)",
       "training_refitted_cox_beta_per_sd": 0.162
     },
     {
       "order": 3,
       "pyradiomics_feature_name": "wavelet-HLL_glcm_JointEntropy",
       "filter_subband": "3D Coiflet-1 wavelet HLL",
-      "standardization": "z-scored using training-cohort (n=438) mean and SD prior to Cox combination",
+      "training_cohort_mean": 6.4219,
+      "training_cohort_sd": 0.7405,
+      "standardization": "z = (x - 6.4219) / 0.7405 (training cohort, n=438)",
       "training_refitted_cox_beta_per_sd": 0.241
     },
     {
       "order": 4,
       "pyradiomics_feature_name": "wavelet-HHH_glszm_ZoneEntropy",
       "filter_subband": "3D Coiflet-1 wavelet HHH",
-      "standardization": "z-scored using training-cohort (n=438) mean and SD prior to Cox combination",
+      "training_cohort_mean": 5.8614,
+      "training_cohort_sd": 0.6819,
+      "standardization": "z = (x - 5.8614) / 0.6819 (training cohort, n=438)",
       "training_refitted_cox_beta_per_sd": 0.195
     }
   ],
+  "linear_predictor_formula": "eta_marsilla = 0.284 * z_1 + 0.162 * z_2 + 0.241 * z_3 + 0.195 * z_4",
   "evaluation_protocol": "Standardization parameters and multivariable Cox linear predictor refitted strictly in the training cohort (n=438) and locked before evaluation in the held-out internal (n=238; C-index 0.640) and external (n=326; C-index 0.658) test cohorts."
 }
