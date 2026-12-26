@@ -1,0 +1,30 @@
+{
+  "dataset_name": "Dataset705_CervixViableTumor3Ch",
+  "nnunet_version": "2.4.2",
+  "configuration": "3d_fullres",
+  "trainer_class": "nnUNetTrainer",
+  "plans_identifier": "nnUNetPlans",
+  "folds": [0, 1, 2, 3, 4],
+  "epochs": 1000,
+  "channel_names": {
+    "0": "T2FS_N4_1x1mm_inplane",
+    "1": "DWI_highb_registered_to_T2FS",
+    "2": "CE_T1FS_registered_to_T2FS"
+  },
+  "labels": {
+    "background": 0,
+    "viable_tumor": 1
+  },
+  "viable_tumor_definition": "MRI-defined presumed viable solid primary cervical carcinoma parenchyma on axial T2FS referenced to high-b DWI and CE-T1FS, explicitly excluding contiguous internal nonenhancing fluid-necrotic cavities >= 0.25 cm^3 (CE-T1FS <= 20th intratumoral percentile, T2FS >= 75th intratumoral percentile, without diffusion restriction).",
+  "preprocessing_grid": {
+    "t2fs_cet1fs_inplane_mm": [1.0, 1.0],
+    "slice_thickness_mm": "native (3.0-4.0 mm, no through-plane upsampling)",
+    "dwi_feature_extraction_grid": "native acquisition resolution (1.4-2.0 mm in-plane, 3.0-4.0 mm slice thickness)"
+  },
+  "intensity_normalization": "zscore_per_channel",
+  "foreground_oversampling_ratio": 0.33,
+  "quality_control": {
+    "min_viable_volume_cm3": 5.0
+  },
+  "model_weights_access": "Trained 5-fold 3D nnU-Net segmentation checkpoints derived from institutional patient scans are not posted in an unauthenticated public repository under hospital data-privacy governance, and are available to qualified academic researchers upon reasonable request and institutional data-use approval."
+}
