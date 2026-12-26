@@ -1,6 +1,6 @@
 """End-to-end MRI preprocessing, N4 bias-field correction, resampling, and rigid registration.
 
-Implements the exact multiparametric pelvic MRI preprocessing specification described in the
+Implements the multiparametric pelvic MRI preprocessing specification described in the
 Methods section for mSPACE and MSHscore extraction:
 1. N4ITK bias-field correction (shrink factor = 4; B-spline grid = [1, 1, 1];
    convergence threshold = 0.001 over [50, 50, 30, 20] iterations).
@@ -12,8 +12,10 @@ Methods section for mSPACE and MSHscore extraction:
 3. Rigid 6-DOF co-registration (Euler3DTransform; Mattes mutual information with 32 histogram
    bins; regular-step gradient descent) of CE-T1FS and DWI (estimated on b = 0 s/mm^2 volume
    when provided and applied to high-b DWI and ADC) to the T2FS anatomical reference.
-4. Nearest-neighbor propagation of the 3D viable-tumor binary mask onto each sequence's
-   native/calculation voxel grid.
+4. Dedicated clean 3-channel ``nnunet_input/`` staging directory containing strictly
+   ``<case_id>_0000.nii.gz``, ``<case_id>_0001.nii.gz``, and ``<case_id>_0002.nii.gz``, plus
+   serialized rigid transform ``tx_dwi_to_t2.tfm`` for nearest-neighbor propagation of manual
+   or automated viable-tumor masks back onto the native DWI/ADC grid.
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ def run_n4_bias_correction(
     iterations: Sequence[int] = (50, 50, 30, 20),
     convergence_threshold: float = 0.001,
 ):
-    """Apply SimpleITK N4 bias-field correction with prespecified protocol parameters."""
+    """Apply SimpleITK N4 bias-field correction with protocol parameters."""
     import SimpleITK as sitk
 
     img_f32 = sitk.Cast(input_image_sitk, sitk.sitkFloat32)
@@ -146,12 +148,20 @@ def preprocess_multiparametric_case(
     mask_t2fs_path: Optional[str | Path] = None,
     dwi_b0_path: Optional[str | Path] = None,
     adc_path: Optional[str | Path] = None,
+    case_id: str = "case",
 ) -> Dict[str, Path]:
-    """Run complete N4 correction, resampling, rigid co-registration, and mask propagation."""
+    """Run complete N4 correction, resampling, rigid co-registration, and mask propagation.
+
+    Writes the three co-registered 1.0 x 1.0 mm channels strictly inside ``output_dir / "nnunet_input"``
+    so ``nnUNetv2_predict`` enumerates exclusively valid ``_0000/_0001/_0002.nii.gz`` triplets without
+    mixing native-grid DWI/ADC volumes or binary masks.
+    """
     import SimpleITK as sitk
 
     out_dir = Path(output_dir)
+    nnunet_dir = out_dir / "nnunet_input"
     out_dir.mkdir(parents=True, exist_ok=True)
+    nnunet_dir.mkdir(parents=True, exist_ok=True)
 
     t2_raw = sitk.ReadImage(str(t2fs_path))
     dwi_raw = sitk.ReadImage(str(dwi_highb_path))
@@ -176,14 +186,19 @@ def preprocess_multiparametric_case(
     else:
         tx_dwi_to_t2 = rigid_register_to_reference(t2_calc, dwi_n4)
 
-    # Also create 3-channel co-registered stack on T2FS grid for 3D nnU-Net automated segmentation
+    # Create isolated 3-channel co-registered stack on T2FS grid for 3D nnU-Net automated segmentation
     dwi_on_t2_grid = sitk.Resample(dwi_n4, t2_calc, tx_dwi_to_t2, sitk.sitkLinear, 0.0, sitk.sitkFloat32)
 
+    tx_path = out_dir / f"{case_id}_tx_dwi_to_t2.tfm"
+    sitk.WriteTransform(tx_dwi_to_t2, str(tx_path))
+
     outputs: Dict[str, Path] = {
-        "T2FS_calc": out_dir / "case_0000.nii.gz",
-        "DWI_on_T2_for_nnunet": out_dir / "case_0001.nii.gz",
-        "CET1FS_calc": out_dir / "case_0002.nii.gz",
-        "DWI_native_calc": out_dir / "DWI_native_N4.nii.gz",
+        "nnunet_input_dir": nnunet_dir,
+        "T2FS_calc": nnunet_dir / f"{case_id}_0000.nii.gz",
+        "DWI_on_T2_for_nnunet": nnunet_dir / f"{case_id}_0001.nii.gz",
+        "CET1FS_calc": nnunet_dir / f"{case_id}_0002.nii.gz",
+        "DWI_native_calc": out_dir / f"{case_id}_DWI_native_N4.nii.gz",
+        "transform_DWI_to_T2FS": tx_path,
     }
     sitk.WriteImage(t2_calc, str(outputs["T2FS_calc"]))
     sitk.WriteImage(dwi_on_t2_grid, str(outputs["DWI_on_T2_for_nnunet"]))
@@ -192,7 +207,7 @@ def preprocess_multiparametric_case(
 
     if adc_path is not None and Path(adc_path).exists():
         adc_raw = sitk.Cast(sitk.ReadImage(str(adc_path)), sitk.sitkFloat32)
-        outputs["ADC_native_calc"] = out_dir / "ADC_native.nii.gz"
+        outputs["ADC_native_calc"] = out_dir / f"{case_id}_ADC_native.nii.gz"
         sitk.WriteImage(adc_raw, str(outputs["ADC_native_calc"]))
 
     if mask_t2fs_path is not None and Path(mask_t2fs_path).exists():
@@ -200,8 +215,8 @@ def preprocess_multiparametric_case(
         msk_t2_calc = propagate_mask_to_target_grid(msk_raw, t2_calc)
         tx_t2_to_dwi = tx_dwi_to_t2.GetInverse()
         msk_dwi_native = propagate_mask_to_target_grid(msk_t2_calc, dwi_n4, tx_t2_to_dwi)
-        outputs["mask_T2FS_CET1FS"] = out_dir / "mask_T2FS_1mm.nii.gz"
-        outputs["mask_DWI_native"] = out_dir / "mask_DWI_native.nii.gz"
+        outputs["mask_T2FS_CET1FS"] = out_dir / f"{case_id}_mask_T2FS_1mm.nii.gz"
+        outputs["mask_DWI_native"] = out_dir / f"{case_id}_mask_DWI_native.nii.gz"
         sitk.WriteImage(msk_t2_calc, str(outputs["mask_T2FS_CET1FS"]))
         sitk.WriteImage(msk_dwi_native, str(outputs["mask_DWI_native"]))
 

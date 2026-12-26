@@ -62,6 +62,22 @@ def compute_nomogram_points(
     }
 
 
+_VALID_T_CATEGORIES = {"T1b3-T2b", "T3", "T4"}
+_VALID_NODAL_STATUS = {"Negative", "Pelvic", "Para-aortic"}
+_VALID_HISTOLOGIES = {"Squamous", "Nonsquamous"}
+
+
+def _require_finite_positive(val: object, name: str, allow_zero: bool = False) -> float:
+    if val is None or isinstance(val, bool):
+        raise ValueError(f"Missing required numeric predictor '{name}'.")
+    f = float(val)
+    if not math.isfinite(f):
+        raise ValueError(f"Predictor '{name}' must be finite (got {val!r}).")
+    if (f < 0.0) if allow_zero else (f <= 0.0):
+        raise ValueError(f"Predictor '{name}' must be positive (got {f}).")
+    return f
+
+
 def predict_individual_survival(
     t_category: str,
     nodal_status: str,
@@ -75,19 +91,34 @@ def predict_individual_survival(
     resolved_key = _LEGACY_ALIASES.get(model_key, model_key)
     if resolved_key not in _PARAMETERS["models"]:
         raise ValueError(f"Unknown model_key: {model_key}")
+    if t_category not in _VALID_T_CATEGORIES:
+        raise ValueError(f"Invalid t_category {t_category!r}; expected one of {sorted(_VALID_T_CATEGORIES)}.")
+    if nodal_status not in _VALID_NODAL_STATUS:
+        raise ValueError(f"Invalid nodal_status {nodal_status!r}; expected one of {sorted(_VALID_NODAL_STATUS)}.")
+    if histology not in _VALID_HISTOLOGIES:
+        raise ValueError(f"Invalid histology {histology!r}; expected one of {sorted(_VALID_HISTOLOGIES)}.")
+
+    diam_f = _require_finite_positive(diameter_cm, "diameter_cm")
+    hb_f = _require_finite_positive(hemoglobin_g_dl, "hemoglobin_g_dl")
+
     spec = _PARAMETERS["models"][resolved_key]
     b = spec["coefficients"]
 
-    z_msh = 0.0 if resolved_key == "Clinical" else (float(mshscore) - spec["msh_mean"]) / spec["msh_sd"]
+    if resolved_key == "Clinical":
+        z_msh = 0.0
+    else:
+        msh_f = _require_finite_positive(mshscore, "mshscore", allow_zero=True)
+        z_msh = (msh_f - spec["msh_mean"]) / spec["msh_sd"]
+
     eta = (
         spec["centering_constant"]
         + b["T3"] * (1.0 if t_category == "T3" else 0.0)
         + b["T4"] * (1.0 if t_category == "T4" else 0.0)
         + b["Pelvic"] * (1.0 if nodal_status == "Pelvic" else 0.0)
         + b["ParaAortic"] * (1.0 if nodal_status == "Para-aortic" else 0.0)
-        + b["Diameter"] * float(diameter_cm)
+        + b["Diameter"] * diam_f
         + b["Nonsquamous"] * (1.0 if histology == "Nonsquamous" else 0.0)
-        + b["Hemoglobin"] * float(hemoglobin_g_dl)
+        + b["Hemoglobin"] * hb_f
         + b["MSH_per_SD"] * z_msh
     )
 

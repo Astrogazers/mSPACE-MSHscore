@@ -286,16 +286,28 @@ def identify_nonenhancing_fluid_cavities(
     gross_mask_zyx: np.ndarray,
     min_cavity_volume_cm3: float = 0.25,
     spacing_zyx: Tuple[float, float, float] = (3.0, 1.0, 1.0),
+    dwi_highb_zyx: Optional[np.ndarray] = None,
+    dwi_max_percentile: float = 50.0,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Identify macroscopic nonenhancing fluid-necrotic pockets inside a gross tumor mask.
+    """Identify candidate macroscopic nonenhancing fluid-necrotic pockets inside a gross tumor mask.
 
-    Operational radiologic criterion (Methods): nonenhancing on CE-T1FS (<=20th intratumoral
-    percentile) AND fluid-hyperintense on T2FS (>=75th intratumoral percentile), forming a
-    contiguous internal component >= min_cavity_volume_cm3 (default 0.25 cm^3, ~5-7 mm pocket).
+    Operational three-sequence criterion (Methods, subject to radiologist anatomical verification;
+    note that the 74-case paired audit in Supplementary Table 4C used radiologist-verified masks):
+    1. Nonenhancing on CE-T1FS (<=20th intratumoral percentile);
+    2. Fluid-hyperintense on T2FS (>=75th intratumoral percentile);
+    3. Absent diffusion restriction on co-registered high-b DWI (<=dwi_max_percentile, default 50th
+       intratumoral percentile, when ``dwi_highb_zyx`` is supplied on the same voxel grid);
+    4. Contiguous interior physical volume >= ``min_cavity_volume_cm3`` (default 0.25 cm^3, evaluated
+       directly in cm^3 without integer voxel-count rounding downward).
     """
     gross = np.asarray(gross_mask_zyx) > 0
+    if t2fs_zyx.shape != gross.shape or cet1fs_zyx.shape != gross.shape:
+        raise ValueError("t2fs_zyx, cet1fs_zyx, and gross_mask_zyx must share identical 3D shapes.")
+    if dwi_highb_zyx is not None and dwi_highb_zyx.shape != gross.shape:
+        raise ValueError("dwi_highb_zyx must be co-registered to the same 3D grid as gross_mask_zyx.")
     if int(gross.sum()) < 20:
         return gross.copy(), np.zeros_like(gross)
+
     ce_vals = cet1fs_zyx[gross]
     t2_vals = t2fs_zyx[gross]
     ce_thr = np.percentile(ce_vals, 20.0)
@@ -307,14 +319,17 @@ def identify_nonenhancing_fluid_cavities(
         if np.any(gross[z]):
             interior[z] = ndi.binary_erosion(gross[z], iterations=1)
     cand = interior & (cet1fs_zyx <= ce_thr) & (t2fs_zyx >= t2_thr)
+    if dwi_highb_zyx is not None:
+        dwi_thr = np.percentile(dwi_highb_zyx[gross], float(dwi_max_percentile))
+        cand = cand & (dwi_highb_zyx <= dwi_thr)
 
     vox_cm3 = float(np.prod(spacing_zyx)) / 1000.0
-    min_vox = max(3, int(round(min_cavity_volume_cm3 / vox_cm3)))
     lbl, n_comp = ndi.label(cand)
     necrotic = np.zeros_like(gross)
     if n_comp > 0:
         counts = np.bincount(lbl.ravel())
-        keep_ids = np.where(counts >= min_vox)[0]
+        comp_vol_cm3 = counts.astype(np.float64) * vox_cm3
+        keep_ids = np.where((counts >= 3) & (comp_vol_cm3 + 1e-12 >= float(min_cavity_volume_cm3)))[0]
         keep_ids = keep_ids[keep_ids > 0]
         if keep_ids.size > 0:
             necrotic = np.isin(lbl, keep_ids)
