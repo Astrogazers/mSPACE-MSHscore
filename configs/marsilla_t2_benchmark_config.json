@@ -1,0 +1,52 @@
+{
+  "comparator_name": "Published 4-feature T2-weighted radiomic signature benchmark (Marsilla et al.)",
+  "pyradiomics_version": "3.1.0",
+  "input_sequence": "Axial fat-suppressed T2-weighted MRI (T2FS)",
+  "roi_definition": "3D MRI-defined presumed viable tumor mask (excluding macroscopic internal nonenhancing necrotic cavities >= 0.25 cm^3)",
+  "preprocessing_and_discretization": {
+    "bias_field_correction": "N4ITK (shrink_factor=4, B-spline mesh [1,1,1], iterations [50,50,30,20], convergence=0.001)",
+    "resampling_grid_mm": [1.0, 1.0, 1.0],
+    "interpolator_image": "sitkBSpline",
+    "interpolator_mask": "sitkNearestNeighbor",
+    "intensity_normalization": true,
+    "normalizeScale": 100.0,
+    "removeOutliers": 3.0,
+    "discretization_type": "fixed_bin_width",
+    "binWidth": 5.0,
+    "wavelet_family": "coif1",
+    "glcm_symmetrical": true,
+    "glcm_distances": [1],
+    "force2D": false
+  },
+  "selected_features_and_standardization_order": [
+    {
+      "order": 1,
+      "pyradiomics_feature_name": "original_shape_Maximum3DDiameter",
+      "filter_subband": "original (3D shape)",
+      "standardization": "z-scored using training-cohort (n=438) mean and SD prior to Cox combination",
+      "training_refitted_cox_beta_per_sd": 0.284
+    },
+    {
+      "order": 2,
+      "pyradiomics_feature_name": "wavelet-LHL_firstorder_Kurtosis",
+      "filter_subband": "3D Coiflet-1 wavelet LHL",
+      "standardization": "z-scored using training-cohort (n=438) mean and SD prior to Cox combination",
+      "training_refitted_cox_beta_per_sd": 0.162
+    },
+    {
+      "order": 3,
+      "pyradiomics_feature_name": "wavelet-HLL_glcm_JointEntropy",
+      "filter_subband": "3D Coiflet-1 wavelet HLL",
+      "standardization": "z-scored using training-cohort (n=438) mean and SD prior to Cox combination",
+      "training_refitted_cox_beta_per_sd": 0.241
+    },
+    {
+      "order": 4,
+      "pyradiomics_feature_name": "wavelet-HHH_glszm_ZoneEntropy",
+      "filter_subband": "3D Coiflet-1 wavelet HHH",
+      "standardization": "z-scored using training-cohort (n=438) mean and SD prior to Cox combination",
+      "training_refitted_cox_beta_per_sd": 0.195
+    }
+  ],
+  "evaluation_protocol": "Standardization parameters and multivariable Cox linear predictor refitted strictly in the training cohort (n=438) and locked before evaluation in the held-out internal (n=238; C-index 0.640) and external (n=326; C-index 0.658) test cohorts."
+}
