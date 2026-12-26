@@ -1,4 +1,4 @@
-# Exact reference verification environment for mSPACE-MSHscore v2.0.0
+# Exact reference verification environment for mSPACE-MSHscore
 # Python runtime: 3.11.9 (CPython x86_64)
 # Deterministic bootstrap / Monte Carlo random seed: 20261216 (primary model lock seed: 2026)
 numpy==1.26.4

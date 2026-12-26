@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use mSPACE-MSHscore or the mSPACE Dynamic Nomogram in your research, please cite this software package and the accompanying manuscript."
 title: "mSPACE-MSHscore: Pretreatment 3D MRI Spatial Heterogeneity (Moran's I) and Clinical Survival Stratification in Locally Advanced Cervical Cancer"
-version: "2.0.0"
+version: "1.0.0"
 date-released: "2026-12-23"
 license: "MIT"
 type: software

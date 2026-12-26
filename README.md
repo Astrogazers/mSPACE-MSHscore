@@ -1,4 +1,4 @@
-# mSPACE-MSHscore (v2.0.0)
+# mSPACE-MSHscore
 
 Open-source Python package, end-to-end MRI preprocessing and 3D nnU-Net inference interface, statistical reproduction scripts, and standalone dynamic nomogram for quantifying 3D multiparametric MRI spatial autocorrelation (`MSHscore`) and evaluating baseline progression-free survival risk (**mSPACE**: *Moran Spatial Prognostic Autocorrelation and Clinical Evaluation*) in locally advanced cervical cancer.
 
@@ -15,7 +15,7 @@ Open-source Python package, end-to-end MRI preprocessing and 3D nnU-Net inferenc
 - `mspace_msh/heatmap_vis.py` — Multi-slice verification plots showing co-registered MRI, binary viable-tumor masks (with internal necrotic exclusions), and voxelwise imaging-derived spatial feature maps ($h_i = 1 - z_i L_i$).
 - `scripts/reproduce_principal_and_r1_analyses.py` — Reproducible survival analysis pipeline covering 60-month truncated Harrell's C-index with paired bootstrap 95% CIs, 3-year time-dependent ROC/AUC, calibration slope, `O:E` ratio with 95% CIs, aggregate cumulative-hazard calibration offset (`γ_0`), `15%` and `30%` risk-threshold reclassification tables, granular 8-stage 2018 FIGO comparison, radiotherapy-era sensitivity models, and separate exploratory baseline-hazard recalibration.
 - `configs/marsilla_t2_benchmark_config.json` — Complete PyRadiomics extraction configuration, 3D wavelet subbands, intensity discretization (`binWidth=5.0` after `scale=100` z-score normalization), and training-cohort standardization order for the 4-feature T2-weighted radiomic signature comparator.
-- `mSPACE_Dynamic_Nomogram.html` — Standalone offline web risk calculator (v2.0.0, supporting `mSPACE`, `mSPACE-T2FS`, and `mSPACE-Auto`; requires complete clinical inputs at point of care without silent imputation) reproducing individual predictions and the three representative stage IIB patients in Fig. 6.
+- `mSPACE_Dynamic_Nomogram.html` — Standalone offline web risk calculator (supporting `mSPACE`, `mSPACE-T2FS`, and `mSPACE-Auto`; requires complete clinical inputs at point of care without silent imputation) reproducing individual predictions and the three representative stage IIB patients in Fig. 6.
 
 ---
 
