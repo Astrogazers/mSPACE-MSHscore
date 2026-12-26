@@ -13,8 +13,8 @@ Open-source Python package, end-to-end MRI preprocessing and 3D nnU-Net inferenc
 - `mspace_msh/mshscore.py` — Predefined analytical 3D physical-neighborhood Moran's I and `MSHscore` computation (without outcome-fitted feature weights), supporting configurable physical radii (`3–12 mm`), spatial weighting kernels (`1/d`, `1/d^2`, Gaussian, binary uniform), `ADC Moran's I` substitution, viable-vs-necrotic cavity mask sensitivity checks, and automated mask-derived maximum axial Feret diameter.
 - `mspace_msh/survival_models.py` & `mspace_msh/data/model_parameters_locked.json` — Fixed Cox proportional hazards coefficients, centering constants, training standardization parameters, and baseline survival estimates $S_0(t)$ at 12, 24, 36, and 60 months for `mSPACE`, `mSPACE-T2FS`, `mSPACE-Auto`, and the 5-variable `Clinical` reference model.
 - `mspace_msh/heatmap_vis.py` — Multi-slice verification plots showing co-registered MRI, binary viable-tumor masks (with internal necrotic exclusions), and voxelwise imaging-derived spatial feature maps ($h_i = 1 - z_i L_i$).
-- `scripts/reproduce_principal_and_r1_analyses.py` — Reproducible survival analysis pipeline covering 60-month truncated Harrell's C-index with paired bootstrap 95% CIs, 3-year time-dependent ROC/AUC, calibration slope, `O:E` ratio with 95% CIs, aggregate cumulative-hazard calibration offset (`γ_0`), `15%` and `30%` risk-threshold reclassification tables, granular 8-stage 2018 FIGO comparison, radiotherapy-era sensitivity models, and separate exploratory baseline-hazard recalibration.
-- `configs/marsilla_t2_benchmark_config.json` — Complete PyRadiomics extraction configuration, 3D wavelet subbands, intensity discretization (`binWidth=5.0` after `scale=100` z-score normalization), and training-cohort standardization order for the 4-feature T2-weighted radiomic signature comparator.
+- `scripts/reproduce_principal_and_r1_analyses.py` — Reproducible survival analysis pipeline covering 60-month truncated Harrell's C-index with paired bootstrap 95% CIs, two-sided normal-theory Wald *P*-values and Holm–Bonferroni multiplicity adjustment, 3-year time-dependent ROC/AUC, IPCW censoring-adjusted decision curve analysis (with subgroup-KM diagnostic cross-check), calibration slope, `O:E` ratio with 95% CIs, aggregate cumulative-hazard calibration offset (`γ_0`), `15%` and `30%` risk-threshold reclassification tables, binary and granular 8-stage 2018 FIGO comparisons, radiotherapy/era sensitivity models, and separate exploratory baseline-hazard recalibration.
+- `configs/marsilla_t2_benchmark_config.json` — Complete PyRadiomics extraction configuration, 3D wavelet subbands, intensity discretization (`binWidth=5.0` after `scale=100` z-score normalization), and locked training-cohort feature means, SDs, and Cox regression coefficients for the 4-feature T2-weighted radiomic signature comparator.
 - `mSPACE_Dynamic_Nomogram.html` — Standalone offline web risk calculator (supporting `mSPACE`, `mSPACE-T2FS`, and `mSPACE-Auto`; requires complete clinical inputs at point of care without silent imputation) reproducing individual predictions and the three representative stage IIB patients in Fig. 6.
 
 ---
@@ -29,25 +29,42 @@ Compatible with **Python 3.9–3.13** (primary analyses verified under **Python 
 - `pyradiomics>=3.0.1` (conventional GLCM comparator extraction: 64 fixed bins, 1-voxel offset averaged across 13 3D directions)
 
 ```bash
+# Core preprocessing, 3D Moran's I / MSHscore, and survival reproduction (wheel-installable on Python 3.9-3.13):
+pip install -r requirements-lock.txt
 pip install -e ".[preprocessing,survival]"
+
+# Optional components:
+# - Automated 3D nnU-Net segmentation inference: pip install "nnunetv2>=2.4"
+# - Conventional GLCM / Marsilla comparator extraction (Python 3.11+ via conda-forge): conda install -c conda-forge pyradiomics
 ```
 
 ---
 
 ## 3. Quick Start
 
-### Step A: Preprocess raw multiparametric NIfTI volumes
+### Step A: Preprocess raw multiparametric NIfTI volumes (manual mask or automated `nnU-Net` mode)
 ```python
-from mspace_msh import preprocess_multiparametric_case
+from mspace_msh import (
+    preprocess_multiparametric_case,
+    build_nnunet_predict_command,
+    propagate_predicted_mask_to_native_dwi,
+)
 
 paths = preprocess_multiparametric_case(
     t2fs_path="raw_T2FS.nii.gz",
     dwi_highb_path="raw_DWI_highb.nii.gz",
     cet1fs_path="raw_CET1FS.nii.gz",
-    mask_t2fs_path="viable_tumor_mask.nii.gz",
+    mask_t2fs_path="viable_tumor_mask.nii.gz",  # Pass None when using automated 3D nnU-Net inference
     dwi_b0_path="raw_DWI_b0.nii.gz",
     output_dir="preprocessed_case/",
 )
+
+# Optional automated mSPACE-Auto segmentation path (uses isolated paths["nnunet_input_dir"] containing only *_0000..0002.nii.gz):
+# cmd = build_nnunet_predict_command(paths["nnunet_input_dir"], "nnunet_pred/")
+# After running cmd, propagate the predicted T2FS-grid mask back to native DWI grid via paths["tx_dwi_to_t2"]:
+# mask_dwi_auto = propagate_predicted_mask_to_native_dwi(
+#     "nnunet_pred/case.nii.gz", paths["DWI_native_calc"], paths["tx_dwi_to_t2"], "nnunet_pred/case_mask_DWI_native.nii.gz"
+# )
 ```
 
 ### Step B: Compute 3D Moran's I, MSHscore, and individual mSPACE survival prediction
@@ -81,9 +98,10 @@ print(pred["risk_3yr_percentage_1dp"], pred["risk_group_3yr"])
 auto_feret_qc_cm = compute_mask_max_axial_diameter_cm(t2_m, t2_s)
 ```
 
-### Step C: Run unit verification suite
+### Step C: Run unit verification suite and statistical reproduction self-test
 ```bash
 python -m unittest discover -s tests -v
+python scripts/reproduce_principal_and_r1_analyses.py --self-test
 ```
 
 ---

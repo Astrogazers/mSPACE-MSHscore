@@ -1,6 +1,6 @@
-# Exact reference verification environment for mSPACE-MSHscore
+# Exact reference verification environment for mSPACE-MSHscore (core wheel-installable stack)
 # Python runtime: 3.11.9 (CPython x86_64)
-# Deterministic bootstrap / Monte Carlo random seed: 20261216 (primary model lock seed: 2026)
+# Deterministic bootstrap / Monte Carlo random seed: 20261216
 numpy==1.26.4
 scipy==1.13.1
 nibabel==5.2.1
@@ -9,5 +9,8 @@ pydicom==2.4.4
 pandas==2.2.2
 lifelines==0.29.0
 matplotlib==3.9.0
-nnunetv2==2.5.1
-pyradiomics==3.1.0
+
+# Optional external segmentation / texture benchmark extensions:
+# - Automated 3D segmentation CLI (mSPACE-Auto): pip install nnunetv2==2.5.1
+# - Conventional GLCM / Marsilla benchmark extraction (C extension; use conda-forge prebuilt binary on Python 3.11+):
+#   conda install -c conda-forge pyradiomics=3.1.0
