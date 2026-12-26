@@ -1,6 +1,6 @@
 """mSPACE-MSHscore: 3D MRI spatial autocorrelation and prognostic risk evaluation toolkit."""
 
-__version__ = "2.0.0"
+__version__ = "1.0.0"
 
 from .io import GEOMETRY_ATOL_MM, load_image_and_mask, save_map_nifti
 from .mshscore import (
@@ -9,6 +9,7 @@ from .mshscore import (
     compute_mshscore_from_morans_i,
     compute_mshscore_multisequence,
     compute_mshscore_with_adc,
+    compute_sequence_morans_i_3d,
     fill_internal_necrotic_cavities_3d,
     identify_nonenhancing_fluid_cavities,
     within_tumor_zscore,
