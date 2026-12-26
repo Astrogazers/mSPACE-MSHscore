@@ -1,0 +1,13 @@
+# Exact reference verification environment for mSPACE-MSHscore v2.0.0
+# Python runtime: 3.11.9 (CPython x86_64)
+# Deterministic bootstrap / Monte Carlo random seed: 20261216 (primary model lock seed: 2026)
+numpy==1.26.4
+scipy==1.13.1
+nibabel==5.2.1
+SimpleITK==2.3.1
+pydicom==2.4.4
+pandas==2.2.2
+lifelines==0.29.0
+matplotlib==3.9.0
+nnunetv2==2.5.1
+pyradiomics==3.1.0

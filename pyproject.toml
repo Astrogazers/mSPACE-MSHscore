@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mspace-msh"
+version = "2.0.0"
+description = "3D physical-neighborhood MRI spatial autocorrelation (MSHscore), preprocessing, 3D nnU-Net inference wrapper, and mSPACE prognostic stratification toolkit for locally advanced cervical cancer."
+readme = "README.md"
+requires-python = ">=3.8"
+license = {text = "MIT"}
+dependencies = [
+    "numpy>=1.21",
+    "scipy>=1.7",
+    "nibabel>=4.0",
+    "matplotlib>=3.5",
+]
+
+[project.optional-dependencies]
+preprocessing = ["SimpleITK>=2.2", "pydicom>=2.3"]
+survival = ["pandas>=1.4", "lifelines>=0.27"]
+segmentation = ["nnunetv2>=2.4"]
+
+[tool.setuptools.packages.find]
+include = ["mspace_msh*"]
+
+[tool.setuptools.package-data]
+mspace_msh = ["data/*.json"]
