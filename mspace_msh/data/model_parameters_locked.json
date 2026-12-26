@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "1.0.0",
   "model_family": "mSPACE",
   "acronym_expansion": "Moran Spatial Prognostic Autocorrelation and Clinical Evaluation",
   "intended_use": "Pretreatment prognostic risk stratification under standard concurrent chemoradiotherapy and prognostic enrichment for prospective clinical trials (research use only; not validated as a predictive biomarker of differential treatment benefit).",
