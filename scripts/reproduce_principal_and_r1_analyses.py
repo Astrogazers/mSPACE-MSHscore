@@ -1,4 +1,4 @@
-"""Principal and R1 sensitivity survival analysis pipeline for mSPACE (v2.0.0).
+"""Principal and R1 sensitivity survival analysis pipeline for mSPACE.
 
 Reproduces on authorized patient-level cohort datasets (or synthetic verification data via --self-test):
 1. Locked mSPACE, mSPACE-T2FS, mSPACE-Auto, and 5-variable Clinical model linear predictors and 3-year risks;
