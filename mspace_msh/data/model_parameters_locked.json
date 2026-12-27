@@ -28,6 +28,10 @@
     "low_upper": 0.15,
     "high_lower": 0.30
   },
+  "training_binary_figo_risk3y": {
+    "IB3_IIB": 0.1445,
+    "III_IVA": 0.3627
+  },
   "models": {
     "mSPACE": {
       "description": "Primary 3-sequence mSPACE prognostic model (T2FS, DWI, CE-T1FS)",
