@@ -38,8 +38,9 @@ def run_n4_bias_correction(
     otsu_mask = sitk.OtsuThreshold(img_f32, 0, 1, 200)
 
     if shrink_factor > 1:
-        shrunk_img = sitk.Shrink(img_f32, [shrink_factor] * img_f32.GetDimension())
-        shrunk_msk = sitk.Shrink(otsu_mask, [shrink_factor] * img_f32.GetDimension())
+        shrink_vec = [int(shrink_factor) if sz >= 4 * int(shrink_factor) else 1 for sz in img_f32.GetSize()]
+        shrunk_img = sitk.Shrink(img_f32, shrink_vec)
+        shrunk_msk = sitk.Shrink(otsu_mask, shrink_vec)
     else:
         shrunk_img, shrunk_msk = img_f32, otsu_mask
 
@@ -48,12 +49,19 @@ def run_n4_bias_correction(
     corrector.SetConvergenceThreshold(float(convergence_threshold))
     if hasattr(corrector, "SetNumberOfControlPoints"):
         corrector.SetNumberOfControlPoints([int(x) + 3 for x in bspline_grid])
-    corrector.Execute(shrunk_img, shrunk_msk)
+    shrunk_corr = corrector.Execute(shrunk_img, shrunk_msk)
 
-    log_bias_field = corrector.GetLogBiasFieldAsImage(img_f32)
-    corrected = img_f32 / sitk.Exp(log_bias_field)
-    corrected.CopyInformation(img_f32)
-    return corrected
+    if hasattr(corrector, "GetLogBiasFieldAsImage"):
+        log_bias_field = corrector.GetLogBiasFieldAsImage(img_f32)
+        corrected = img_f32 / sitk.Exp(log_bias_field)
+        corrected.CopyInformation(img_f32)
+        return corrected
+    if shrink_factor <= 1 or shrunk_img.GetSize() == img_f32.GetSize():
+        shrunk_corr.CopyInformation(img_f32)
+        return shrunk_corr
+    full_corr = corrector.Execute(img_f32, otsu_mask)
+    full_corr.CopyInformation(img_f32)
+    return full_corr
 
 
 def resample_inplane_preserve_slice(

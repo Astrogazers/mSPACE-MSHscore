@@ -288,6 +288,7 @@ def identify_nonenhancing_fluid_cavities(
     spacing_zyx: Tuple[float, float, float] = (3.0, 1.0, 1.0),
     dwi_highb_zyx: Optional[np.ndarray] = None,
     dwi_max_percentile: float = 50.0,
+    allow_two_sequence_fallback: bool = False,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Identify candidate macroscopic nonenhancing fluid-necrotic pockets inside a gross tumor mask.
 
@@ -296,17 +297,26 @@ def identify_nonenhancing_fluid_cavities(
     1. Nonenhancing on CE-T1FS (<=20th intratumoral percentile);
     2. Fluid-hyperintense on T2FS (>=75th intratumoral percentile);
     3. Absent diffusion restriction on co-registered high-b DWI (<=dwi_max_percentile, default 50th
-       intratumoral percentile, when ``dwi_highb_zyx`` is supplied on the same voxel grid);
+       intratumoral percentile; ``dwi_highb_zyx`` is required unless ``allow_two_sequence_fallback=True``);
     4. Contiguous interior physical volume >= ``min_cavity_volume_cm3`` (default 0.25 cm^3, evaluated
        directly in cm^3 without integer voxel-count rounding downward).
     """
     gross = np.asarray(gross_mask_zyx) > 0
     if t2fs_zyx.shape != gross.shape or cet1fs_zyx.shape != gross.shape:
         raise ValueError("t2fs_zyx, cet1fs_zyx, and gross_mask_zyx must share identical 3D shapes.")
+    if dwi_highb_zyx is None and not allow_two_sequence_fallback:
+        raise ValueError(
+            "dwi_highb_zyx is required for the three-sequence necrotic-cavity rule "
+            "(set allow_two_sequence_fallback=True only for exploratory two-sequence checks)."
+        )
     if dwi_highb_zyx is not None and dwi_highb_zyx.shape != gross.shape:
         raise ValueError("dwi_highb_zyx must be co-registered to the same 3D grid as gross_mask_zyx.")
     if int(gross.sum()) < 20:
         return gross.copy(), np.zeros_like(gross)
+    if not (np.all(np.isfinite(t2fs_zyx[gross])) and np.all(np.isfinite(cet1fs_zyx[gross]))):
+        raise ValueError("Non-finite voxel intensities detected inside gross_mask_zyx on T2FS or CE-T1FS.")
+    if dwi_highb_zyx is not None and not np.all(np.isfinite(dwi_highb_zyx[gross])):
+        raise ValueError("Non-finite voxel intensities detected inside gross_mask_zyx on high-b DWI.")
 
     ce_vals = cet1fs_zyx[gross]
     t2_vals = t2fs_zyx[gross]

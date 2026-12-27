@@ -36,6 +36,8 @@ from .preprocessing import (
 )
 from .segmentation_nnunet import (
     DEFAULT_NNUNET_CONFIG,
+    build_nnunet_predict_command,
+    build_nnunetv2_predict_command,
     get_nnunet_specification,
     propagate_predicted_mask_to_native_dwi,
     resolve_clean_nnunet_input_folder,
@@ -74,6 +76,8 @@ __all__ = [
     "DEFAULT_NNUNET_CONFIG",
     "get_nnunet_specification",
     "resolve_clean_nnunet_input_folder",
+    "build_nnunetv2_predict_command",
+    "build_nnunet_predict_command",
     "propagate_predicted_mask_to_native_dwi",
     "run_nnunet_viable_tumor_inference",
     "verify_automated_mask_qc",

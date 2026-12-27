@@ -124,6 +124,33 @@ def propagate_predicted_mask_to_native_dwi(
     return out_p
 
 
+def build_nnunetv2_predict_command(
+    input_folder: str | Path,
+    output_folder: str | Path,
+    dataset_id_or_name: str = "Dataset705_CervixViableTumor3Ch",
+    folds: Sequence[int] = (0, 1, 2, 3, 4),
+    device: str = "cuda",
+    nnunet_predict_executable: str = "nnUNetv2_predict",
+) -> List[str]:
+    """Construct the exact 5-fold 3D full-resolution nnUNetv2_predict CLI command on a clean 3-channel folder."""
+    in_dir = resolve_clean_nnunet_input_folder(input_folder)
+    out_dir = Path(output_folder)
+    exe = shutil.which(nnunet_predict_executable) or nnunet_predict_executable
+    return [
+        str(exe),
+        "-i", str(in_dir),
+        "-o", str(out_dir),
+        "-d", str(dataset_id_or_name),
+        "-c", "3d_fullres",
+        "-f", *[str(f) for f in folds],
+        "-device", str(device),
+    ]
+
+
+# Backward-compatible alias
+build_nnunet_predict_command = build_nnunetv2_predict_command
+
+
 def run_nnunet_viable_tumor_inference(
     input_folder: str | Path,
     output_folder: str | Path,
@@ -138,13 +165,20 @@ def run_nnunet_viable_tumor_inference(
     Accepts either ``paths["nnunet_input_dir"]`` or the parent ``output_dir`` returned by
     ``preprocess_multiparametric_case()`` and validates clean 3-channel ``_0000/_0001/_0002`` enumeration.
     """
-    in_dir = resolve_clean_nnunet_input_folder(input_folder)
     exe = shutil.which(nnunet_predict_executable)
     if exe is None:
         raise FileNotFoundError(
-            f"'{nnunet_predict_executable}' was not found on PATH. Install nnunetv2>=2.4 "
+            f"'{nnunet_predict_executable}' was not found on PATH. Install nnunetv2>=2.4.2,<2.6 "
             "and set nnUNet_results to the directory containing trained mSPACE-Auto weights."
         )
+    cmd = build_nnunetv2_predict_command(
+        input_folder=input_folder,
+        output_folder=output_folder,
+        dataset_id_or_name=dataset_id_or_name,
+        folds=folds,
+        device=device,
+        nnunet_predict_executable=exe,
+    )
     out_dir = Path(output_folder)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -154,15 +188,6 @@ def run_nnunet_viable_tumor_inference(
         env = os.environ.copy()
         env["nnUNet_results"] = str(nnunet_results_dir)
 
-    cmd = [
-        exe,
-        "-i", str(in_dir),
-        "-o", str(out_dir),
-        "-d", str(dataset_id_or_name),
-        "-c", "3d_fullres",
-        "-f", *[str(f) for f in folds],
-        "-device", device,
-    ]
     subprocess.run(cmd, check=True, env=env)
     return out_dir
 

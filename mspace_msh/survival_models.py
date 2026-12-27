@@ -108,6 +108,8 @@ def predict_individual_survival(
         z_msh = 0.0
     else:
         msh_f = _require_finite_positive(mshscore, "mshscore", allow_zero=True)
+        if msh_f > 2.0:
+            raise ValueError(f"Predictor 'mshscore' must lie in [0.0, 2.0] (1 - Moran's I; got {msh_f}).")
         z_msh = (msh_f - spec["msh_mean"]) / spec["msh_sd"]
 
     eta = (
