@@ -1,5 +1,5 @@
 {
-  "comparator_name": "Published 4-feature T2-weighted radiomic signature benchmark (Marsilla et al.)",
+  "comparator_name": "Four-feature axial T2FS PyRadiomics wavelet signature benchmark (following the T2-weighted PyRadiomics wavelet workflow of Marsilla et al.)",
   "pyradiomics_version": "3.1.0",
   "pyradiomics_parameter_file": "configs/marsilla_pyradiomics_params.yaml",
   "usage_note": "Pass configs/marsilla_pyradiomics_params.yaml directly to radiomics.featureextractor.RadiomicsFeatureExtractor; this JSON stores the locked training-cohort standardization means, SDs, and refitted Cox coefficients.",

@@ -1,5 +1,5 @@
-# Official PyRadiomics v3.1 schema-valid parameter file for the adapted 4-feature T2-weighted
-# radiomic comparator (Marsilla et al., evaluated on N4-corrected axial T2FS MRI; see configs/marsilla_t2_benchmark_config.json).
+# Official PyRadiomics v3.1 schema-valid parameter file for the 4-feature axial T2FS wavelet
+# radiomic comparator (following the T2-weighted PyRadiomics wavelet workflow of Marsilla et al.; see configs/marsilla_t2_benchmark_config.json).
 imageType:
   Original: {}
   Wavelet:
