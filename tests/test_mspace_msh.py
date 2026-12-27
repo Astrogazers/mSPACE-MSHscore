@@ -199,7 +199,8 @@ class TestMSpaceMSH(unittest.TestCase):
             for idx_b, code_block in enumerate(py_blocks[:2]):
                 run_dir = td_p / f"readme_exec_{idx_b}"
                 run_dir.mkdir(parents=True, exist_ok=True)
-                for src_f in (t2_p, ce_p, b0_p, dw_p, msk_p):
+                staged_inputs = (t2_p, ce_p, b0_p, dw_p, msk_p) if idx_b == 0 else (t2_p, ce_p, b0_p, dw_p)
+                for src_f in staged_inputs:
                     shutil.copy2(src_f, run_dir / src_f.name)
                 try:
                     os.chdir(run_dir)
