@@ -1,6 +1,8 @@
 {
   "comparator_name": "Published 4-feature T2-weighted radiomic signature benchmark (Marsilla et al.)",
   "pyradiomics_version": "3.1.0",
+  "pyradiomics_parameter_file": "configs/marsilla_pyradiomics_params.yaml",
+  "usage_note": "Pass configs/marsilla_pyradiomics_params.yaml directly to radiomics.featureextractor.RadiomicsFeatureExtractor; this JSON stores the locked training-cohort standardization means, SDs, and refitted Cox coefficients.",
   "input_sequence": "Axial fat-suppressed T2-weighted MRI (T2FS)",
   "roi_definition": "3D MRI-defined presumed viable tumor mask (excluding macroscopic internal nonenhancing necrotic cavities >= 0.25 cm^3)",
   "preprocessing_and_discretization": {

@@ -1,6 +1,7 @@
 {
   "dataset_name": "Dataset705_CervixViableTumor3Ch",
   "nnunet_version": "2.4.2",
+  "nnunet_verified_inference_versions": ">=2.4.2,<2.6 (original 5-fold training under 2.4.2; CLI inference wrapper verified under 2.4.2 and 2.5.1)",
   "configuration": "3d_fullres",
   "trainer_class": "nnUNetTrainer",
   "plans_identifier": "nnUNetPlans",

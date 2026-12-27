@@ -1,0 +1,29 @@
+# Official PyRadiomics v3.1 schema-valid parameter file for the adapted 4-feature T2-weighted
+# radiomic comparator (Marsilla et al., evaluated on N4-corrected axial T2FS MRI; see configs/marsilla_t2_benchmark_config.json).
+imageType:
+  Original: {}
+  Wavelet:
+    wavelet: coif1
+
+setting:
+  normalize: true
+  normalizeScale: 100.0
+  removeOutliers: 3.0
+  binWidth: 5.0
+  interpolator: sitkBSpline
+  resampledPixelSpacing: [1.0, 1.0, 1.0]
+  padDistance: 5
+  force2D: false
+  symmetricalGLCM: true
+  distances: [1]
+  label: 1
+
+featureClass:
+  shape:
+    - Maximum3DDiameter
+  firstorder:
+    - Kurtosis
+  glcm:
+    - JointEntropy
+  glszm:
+    - ZoneEntropy
