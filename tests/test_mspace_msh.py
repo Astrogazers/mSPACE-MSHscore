@@ -1,7 +1,10 @@
 """Unit tests for 3D MSHscore mathematical identities, README workflows, and statistical reproduction."""
 
 import importlib.util
+import json
 import math
+import os
+import re
 import shutil
 import tempfile
 import unittest
@@ -109,6 +112,10 @@ class TestMSpaceMSH(unittest.TestCase):
         html_path = Path(__file__).resolve().parents[1] / "mSPACE_Dynamic_Nomogram.html"
         html_txt = html_path.read_text(encoding="utf-8")
         self.assertIn("x.mshscore < 0 || x.mshscore > 2", html_txt)
+        m_json = re.search(r'<script id="lockedParameters" type="application/json">(.*?)</script>', html_txt, re.S)
+        self.assertIsNotNone(m_json)
+        locked_disk = json.loads((Path(__file__).resolve().parents[1] / "mspace_msh" / "data" / "model_parameters_locked.json").read_text(encoding="utf-8"))
+        self.assertEqual(json.loads(m_json.group(1)), locked_disk)
 
     def test_readme_quickstart_manual_and_auto_workflows_verbatim(self):
         try:
@@ -184,6 +191,22 @@ class TestMSpaceMSH(unittest.TestCase):
             pred_auto = predict_individual_survival("T1b3-T2b", "Negative", 5.4, "Squamous", 12.2, msh_auto["MSHscore"], model_key="mSPACE-Auto")
             self.assertIn(pred_auto["risk_group_3yr"], {"Low", "Intermediate", "High"})
 
+            # Execute the literal Python fenced blocks in README.md (Step A & Step B independently in clean working dirs)
+            readme_txt = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+            py_blocks = re.findall(r"```python\n(.*?)```", readme_txt, re.S)
+            self.assertGreaterEqual(len(py_blocks), 2)
+            prev_cwd = Path.cwd()
+            for idx_b, code_block in enumerate(py_blocks[:2]):
+                run_dir = td_p / f"readme_exec_{idx_b}"
+                run_dir.mkdir(parents=True, exist_ok=True)
+                for src_f in (t2_p, ce_p, b0_p, dw_p, msk_p):
+                    shutil.copy2(src_f, run_dir / src_f.name)
+                try:
+                    os.chdir(run_dir)
+                    exec(compile(code_block, f"README_step_{idx_b}", "exec"), {})
+                finally:
+                    os.chdir(prev_cwd)
+
     def test_unrounded_holm_missing_hb_and_cp_censoring_edges(self):
         mod = _load_reproduce_module()
         # 1. Unrounded Holm-Bonferroni precision (0.000356842 * 2 = 0.000713684 -> 0.0007, not 0.0008)
@@ -221,6 +244,25 @@ class TestMSpaceMSH(unittest.TestCase):
         self.assertAlmostEqual(km_valid["risk_ci95_pct"][1], 45.9, places=1)
         km_early_cens = mod.km_horizon_risk_with_ci(np.array([12.0, 18.0, 24.0]), np.zeros(3, dtype=int), 36.0)
         self.assertTrue(math.isnan(km_early_cens["risk_ci95_pct"][1]))
+
+        # 6. Test-only DataFrame zero outcome leakage for figo_binary_risk3y + lowercase/IIA1 8-stage FIGO + all-early-censored graceful NaN/None
+        df_ext_only = df_syn[df_syn["cohort_3way"] == "External_Test"].copy()
+        df_ext_only["pfs_event"] = 1  # Even if test outcomes were 100% events, locked Training Binary FIGO risks must not change
+        df_ext_locked = mod.ensure_locked_model_columns(df_ext_only)
+        self.assertTrue(np.all(np.isin(np.round(df_ext_locked["figo_binary_risk3y"], 4), [0.1445, 0.3627])))
+
+        df_case_figo = mod.ensure_locked_model_columns(df_syn.copy())
+        df_case_figo["figo_2018_stage"] = df_case_figo["figo_2018_stage"].str.lower().replace({"iia": "iia1"})
+        res_8stg = mod.evaluate_granular_8stage_figo(df_case_figo, n_boot=30, seed=20261216)
+        self.assertIn("External_Test", res_8stg)
+
+        df_all_cens = df_ext_locked.iloc[:15].copy()
+        df_all_cens["pfs_time_months"] = 14.0
+        df_all_cens["pfs_event"] = 0
+        self.assertIsNone(mod.evaluate_cohort(df_all_cens)["oe_ratio_3yr"])
+        self.assertTrue(math.isnan(mod.censoring_adjusted_dca_3yr(df_all_cens["pfs_time_months"].to_numpy(), df_all_cens["pfs_event"].to_numpy(), df_all_cens["mspace_risk3y"].to_numpy())["pt_30pct"]["nb_model_km"]))
+        self.assertIsNone(mod.evaluate_reclassification_3x3(df_all_cens, n_boot=20)["categorical_nri_3yr"]["total_nri"])
+        self.assertIsNone(mod.evaluate_exploratory_baseline_hazard_recalibration(df_all_cens)["recalibration_factor_alpha"])
 
     def test_representative_patients_fig6_and_wald_pipeline(self):
         for key, pt in REPRESENTATIVE_PATIENTS_FIG6.items():
