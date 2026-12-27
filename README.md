@@ -14,7 +14,7 @@ Open-source Python package, end-to-end MRI preprocessing and 3D nnU-Net inferenc
 - `mspace_msh/survival_models.py` & `mspace_msh/data/model_parameters_locked.json` — Fixed Cox proportional hazards coefficients, centering constants, training standardization parameters, strict input domain validation, and baseline survival estimates $S_0(t)$ at 12, 24, 36, and 60 months for `mSPACE`, `mSPACE-T2FS`, `mSPACE-Auto`, and the 5-variable `Clinical` reference model.
 - `mspace_msh/heatmap_vis.py` — Multi-slice verification plots showing co-registered MRI, binary viable-tumor masks (with internal necrotic exclusions), and voxelwise imaging-derived spatial feature maps ($h_i = 1 - z_i L_i$).
 - `scripts/reproduce_principal_and_r1_analyses.py` — Reproducible survival analysis pipeline covering 60-month truncated Harrell's C-index (`lifelines` concordance rule) with 500-resample paired bootstrap 95% CIs, full-precision two-sided normal-theory Wald *P*-values and Holm–Bonferroni multiplicity adjustment, optional locked training-equation hemoglobin imputation (`--impute-missing-hb`), 3-year IPCW time-dependent ROC/AUC, IPCW censoring-adjusted decision curve analysis (including `mSPACE`, `Clinical`, and `Binary FIGO`), calibration slope, `O:E` ratio with 95% CIs, cumulative-hazard calibration offset (`γ_0`), `15%` and `30%` risk-threshold reclassification tables, binary and granular 8-stage 2018 FIGO comparisons across internal, external, and pooled test cohorts, radiotherapy/era sensitivity models, and separate exploratory baseline-hazard recalibration.
-- `configs/marsilla_pyradiomics_params.yaml` & `configs/marsilla_t2_benchmark_config.json` — Schema-valid PyRadiomics v3.1 extractor parameter file (`Original` + 3D `coif1` wavelets, `scale=100` z-score normalization, `binWidth=5.0`) together with locked training-cohort feature means, SDs, and Cox regression coefficients for the adapted 4-feature T2-weighted radiomic comparator.
+- `configs/marsilla_pyradiomics_params.yaml` & `configs/marsilla_t2_benchmark_config.json` — Schema-valid PyRadiomics v3.1 extractor parameter file (`Original` + 3D `coif1` wavelets, `scale=100` z-score normalization, `binWidth=5.0`) together with locked training-cohort feature means, SDs, and Cox regression coefficients for the 4-feature axial T2FS wavelet radiomic comparator (following the T2-weighted PyRadiomics wavelet workflow of Marsilla et al.).
 - `mSPACE_Dynamic_Nomogram.html` — Standalone offline web risk calculator (supporting `mSPACE`, `mSPACE-T2FS`, and `mSPACE-Auto`; enforces complete valid clinical and `MSHscore` inputs at point of care without silent imputation) reproducing individual predictions and the three representative stage IIB patients in Fig. 6.
 
 ---
@@ -105,8 +105,16 @@ paths_auto = preprocess_multiparametric_case(
 
 # 1. Build (or execute via run_nnunet_viable_tumor_inference) 5-fold 3D nnU-Net CLI command on isolated 3-channel folder:
 pred_dir = Path("nnunet_pred/")
+pred_dir.mkdir(parents=True, exist_ok=True)
 nnunet_cmd = build_nnunetv2_predict_command(paths_auto["nnunet_input_dir"], pred_dir)
 pred_mask_t2 = pred_dir / "case.nii.gz"  # Output written by nnUNetv2_predict
+if not pred_mask_t2.exists():  # Offline demo fallback when patient-trained nnU-Net weights are not installed
+    import SimpleITK as sitk
+    from mspace_msh.preprocessing import propagate_mask_to_target_grid
+    sitk.WriteImage(
+        propagate_mask_to_target_grid(sitk.ReadImage("viable_tumor_mask.nii.gz"), sitk.ReadImage(str(paths_auto["T2FS_calc"]))),
+        str(pred_mask_t2),
+    )
 
 # 2. Verify >= 5.0 cm^3 viable-volume QC on T2FS grid and propagate mask back to native DWI grid:
 qc = verify_automated_mask_qc(paths_auto["T2FS_calc"], pred_mask_t2, min_volume_cm3=5.0)
