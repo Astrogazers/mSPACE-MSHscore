@@ -80,7 +80,7 @@ print(pred["risk_3yr_percentage_1dp"], pred["risk_group_3yr"])
 auto_feret_qc_cm = compute_mask_max_axial_diameter_cm(t2_m, t2_s)
 ```
 
-### Step B: End-to-end automated `mSPACE-Auto` segmentation handoff (without manual input mask)
+### Step B: End-to-end automated `mSPACE-Auto` segmentation handoff (with synthetic-mask offline demo fallback when checkpoint weights are absent)
 ```python
 from pathlib import Path
 from mspace_msh import (
@@ -108,13 +108,16 @@ pred_dir = Path("nnunet_pred/")
 pred_dir.mkdir(parents=True, exist_ok=True)
 nnunet_cmd = build_nnunetv2_predict_command(paths_auto["nnunet_input_dir"], pred_dir)
 pred_mask_t2 = pred_dir / "case.nii.gz"  # Output written by nnUNetv2_predict
-if not pred_mask_t2.exists():  # Offline demo fallback when patient-trained nnU-Net weights are not installed
-    import SimpleITK as sitk
-    from mspace_msh.preprocessing import propagate_mask_to_target_grid
-    sitk.WriteImage(
-        propagate_mask_to_target_grid(sitk.ReadImage("viable_tumor_mask.nii.gz"), sitk.ReadImage(str(paths_auto["T2FS_calc"]))),
-        str(pred_mask_t2),
-    )
+if not pred_mask_t2.exists():  # Synthetic ellipsoid demo mask on T2FS grid when private nnU-Net weights are absent (no manual mask required)
+    import numpy as np, SimpleITK as sitk
+    ref_im = sitk.ReadImage(str(paths_auto["T2FS_calc"]))
+    sx, sy, sz = ref_im.GetSpacing()
+    nx, ny, nz = ref_im.GetSize()
+    zz, yy, xx = np.ogrid[:nz, :ny, :nx]
+    ell = ((((zz - nz / 2.0) * sz) / 14.0) ** 2 + (((yy - ny / 2.0) * sy) / 14.0) ** 2 + (((xx - nx / 2.0) * sx) / 14.0) ** 2 <= 1.0).astype(np.uint8)
+    m_im = sitk.GetImageFromArray(ell)
+    m_im.CopyInformation(ref_im)
+    sitk.WriteImage(m_im, str(pred_mask_t2))
 
 # 2. Verify >= 5.0 cm^3 viable-volume QC on T2FS grid and propagate mask back to native DWI grid:
 qc = verify_automated_mask_qc(paths_auto["T2FS_calc"], pred_mask_t2, min_volume_cm3=5.0)
