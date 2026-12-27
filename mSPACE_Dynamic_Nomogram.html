@@ -40,7 +40,7 @@
     <form id="calculatorForm" novalidate>
       <div class="grid">
         <label>Model configuration<select id="model"><option value="mSPACE">mSPACE · 3-sequence primary model (T2FS, DWI, CE-T1FS)</option><option value="mSPACE-T2FS">mSPACE-T2FS · T2FS single-sequence feature model</option><option value="mSPACE-Auto">mSPACE-Auto · automated 3D nnU-Net segmentation model</option></select></label>
-        <label><span id="scoreLabel">Three-sequence MSHscore</span><input id="mshscore" type="number" step="any" required></label>
+        <label><span id="scoreLabel">Three-sequence MSHscore</span><input id="mshscore" type="number" step="any" min="0" max="2" required></label>
         <label>T category<select id="t_category"><option value="T1b3-T2b">T1b3–T2b (merged reference)</option><option value="T3">T3</option><option value="T4">T4</option></select></label>
         <label>Nodal status<select id="nodal_status"><option value="Negative">Negative</option><option value="Pelvic">Pelvic</option><option value="Para-aortic">Para-aortic</option></select></label>
         <label>Maximum axial tumor diameter (cm)<input id="diameter_cm" type="number" step="any" min="0" required></label>
@@ -131,6 +131,7 @@
     if (missing.length) throw new Error(`Incomplete input: please enter ${missing.join(', ')}. No risk is shown until all fields are complete.`);
     if (invalid.length) throw new Error(`Invalid input: please enter a valid number for ${invalid.join(', ')}. No risk is shown until all fields are valid.`);
     if (x.diameter_cm <= 0 || x.hemoglobin_g_dl <= 0) throw new Error('Diameter and hemoglobin must be positive.');
+    if (x.mshscore < 0 || x.mshscore > 2) throw new Error(`${scoreLabelFor(mode)} must lie between 0.0 and 2.0 (1 − Moran’s I).`);
     const spec = parameters.models[mode], b = spec.coefficients;
     const eta = spec.centering_constant
       + b.T3 * (x.t_category === 'T3' ? 1 : 0)

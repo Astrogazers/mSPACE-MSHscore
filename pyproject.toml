@@ -7,7 +7,7 @@ name = "mspace-msh"
 version = "1.0.0"
 description = "3D physical-neighborhood MRI spatial autocorrelation (MSHscore), preprocessing, 3D nnU-Net inference wrapper, and mSPACE prognostic stratification toolkit for locally advanced cervical cancer."
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.9,<3.13"
 license = {text = "MIT"}
 dependencies = [
     "numpy>=1.21",

@@ -1,5 +1,5 @@
 # Exact reference verification environment for mSPACE-MSHscore (core wheel-installable stack)
-# Python runtime: 3.11.9 (CPython x86_64)
+# Supported Python versions for pinned lockfile: Python 3.9-3.12 (primary verification runtime: CPython 3.11.9 x86_64)
 # Deterministic bootstrap / Monte Carlo random seed: 20261216
 numpy==1.26.4
 scipy==1.13.1
@@ -11,6 +11,8 @@ lifelines==0.29.0
 matplotlib==3.9.0
 
 # Optional external segmentation / texture benchmark extensions:
-# - Automated 3D segmentation CLI (mSPACE-Auto): pip install nnunetv2==2.5.1
-# - Conventional GLCM / Marsilla benchmark extraction (C extension; use conda-forge prebuilt binary on Python 3.11+):
-#   conda install -c conda-forge pyradiomics=3.1.0
+# - Automated 3D segmentation CLI (mSPACE-Auto): original 5-fold training used nnunetv2==2.4.2;
+#   CLI inference wrapper is verified across nnunetv2>=2.4.2,<2.6 (e.g., pip install "nnunetv2==2.5.1")
+# - Conventional GLCM / Marsilla benchmark extraction (pass configs/marsilla_pyradiomics_params.yaml to
+#   RadiomicsFeatureExtractor): install via conda-forge (conda install -c conda-forge pyradiomics) on Python 3.9-3.11,
+#   or via prebuilt pip wheel in an isolated Python 3.9-3.10 environment (pip install pyradiomics==3.1.0).
