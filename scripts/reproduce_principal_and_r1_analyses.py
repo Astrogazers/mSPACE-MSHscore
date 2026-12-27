@@ -133,6 +133,17 @@ def _parse_histology_nonscc(series: pd.Series) -> np.ndarray:
     return up.isin(nonscc_set).astype(float).to_numpy()
 
 
+def _normalize_figo_8stage_series(series: pd.Series) -> pd.Series:
+    """Normalize 2018 FIGO stage strings (case-insensitive; IIA1/IIA2 -> IIA; IIIC -> IIIC1) and validate against 8-stage schema."""
+    if series.isna().any():
+        raise ValueError("Missing values detected in 'figo_2018_stage'.")
+    raw = series.astype(str).str.strip().str.upper()
+    bad = sorted(set(raw) - VALID_ALL_FIGO_TOKENS)
+    if bad:
+        raise ValueError(f"Invalid 'figo_2018_stage' values {bad}; expected {sorted(VALID_ALL_FIGO_TOKENS)}.")
+    return raw.replace({"IIA1": "IIA", "IIA2": "IIA", "IIIC": "IIIC1"})
+
+
 def _parse_figo_binary_iii_iva(
     df: pd.DataFrame,
     i_t3: np.ndarray,
@@ -146,12 +157,7 @@ def _parse_figo_binary_iii_iva(
             raise ValueError("Column 'figo_binary_iii_iva' must contain only 0 or 1.")
         return v
     if "figo_2018_stage" in df.columns:
-        if df["figo_2018_stage"].isna().any():
-            raise ValueError("Missing values detected in 'figo_2018_stage'.")
-        st = df["figo_2018_stage"].astype(str).str.strip().str.upper()
-        bad = sorted(set(st) - VALID_ALL_FIGO_TOKENS)
-        if bad:
-            raise ValueError(f"Invalid 'figo_2018_stage' values {bad}; expected {sorted(VALID_ALL_FIGO_TOKENS)}.")
+        st = _normalize_figo_8stage_series(df["figo_2018_stage"])
         return st.isin(FIGO_STAGE_III_IVA).astype(float).to_numpy()
     if "figo_binary_group" in df.columns:
         if df["figo_binary_group"].isna().any():
@@ -262,8 +268,8 @@ def ensure_locked_model_columns(df_in: pd.DataFrame, impute_missing_hb: bool = F
         raise ValueError("Column 'hemoglobin_g_dl' must contain finite positive values (> 0).")
 
     msh3 = pd.to_numeric(df["mshscore"], errors="coerce").to_numpy(float)
-    if not np.all(np.isfinite(msh3)) or np.any((msh3 < 0.0) | (msh3 > 2.0)):
-        raise ValueError("Column 'mshscore' must contain finite values within [0.0, 2.0].")
+    if not np.all(np.isfinite(msh3)) or np.any((msh3 < 0.0) | (msh3 > 2.25)):
+        raise ValueError("Column 'mshscore' must contain finite values within [0.0, 2.25].")
 
     df["tumor_max_diameter_cm"] = diam
     df["hemoglobin_g_dl"] = hb
@@ -305,8 +311,8 @@ def ensure_locked_model_columns(df_in: pd.DataFrame, impute_missing_hb: bool = F
             msh_t2 = 1.0 - moran_t2
         else:
             msh_t2 = np.zeros_like(msh3)
-        if not np.all(np.isfinite(msh_t2)) or np.any((msh_t2 < 0.0) | (msh_t2 > 2.0)):
-            raise ValueError("T2FS heterogeneity score must be finite within [0.0, 2.0].")
+        if not np.all(np.isfinite(msh_t2)) or np.any((msh_t2 < 0.0) | (msh_t2 > 2.25)):
+            raise ValueError("T2FS heterogeneity score must be finite within [0.0, 2.25].")
         model_specs_to_populate.append(("mspace_t2fs", t2_lp_cols, ("mspace_t2fs_risk3y_locked",), "mSPACE-T2FS", msh_t2))
 
     # Streamlined mSPACE-Auto: never silently substitute manual MSHscore if automated mask score is absent
@@ -314,8 +320,8 @@ def ensure_locked_model_columns(df_in: pd.DataFrame, impute_missing_hb: bool = F
     if "mshscore_auto" in df.columns or any(c in df.columns for c in auto_lp_cols):
         if "mshscore_auto" in df.columns:
             msh_auto = pd.to_numeric(df["mshscore_auto"], errors="coerce").to_numpy(float)
-            if not np.all(np.isfinite(msh_auto)) or np.any((msh_auto < 0.0) | (msh_auto > 2.0)):
-                raise ValueError("Column 'mshscore_auto' must contain finite values within [0.0, 2.0].")
+            if not np.all(np.isfinite(msh_auto)) or np.any((msh_auto < 0.0) | (msh_auto > 2.25)):
+                raise ValueError("Column 'mshscore_auto' must contain finite values within [0.0, 2.25].")
         else:
             msh_auto = np.zeros_like(msh3)
         model_specs_to_populate.append(("mspace_auto", auto_lp_cols, ("mspace_auto_risk3y_locked",), "mSPACE-Auto", msh_auto))
@@ -338,20 +344,26 @@ def ensure_locked_model_columns(df_in: pd.DataFrame, impute_missing_hb: bool = F
 
     df["figo_binary_iii_iva"] = _parse_figo_binary_iii_iva(df, i_t3, i_t4, i_pelvic, i_para)
 
-    # Populate Training-locked 3-year predicted risk for Binary FIGO (for Supplementary Table 9 DCA reproduction)
-    ref_df = df[df["cohort_3way"] == "Training"] if ("cohort_3way" in df.columns and (df["cohort_3way"] == "Training").sum() >= 10) else df
-    r_low = km_horizon_risk_with_ci(
-        ref_df.loc[ref_df["figo_binary_iii_iva"] == 0.0, "pfs_time_months"].to_numpy(float),
-        ref_df.loc[ref_df["figo_binary_iii_iva"] == 0.0, "pfs_event"].to_numpy(int),
-        36.0,
-    )["risk_raw"]
-    r_high = km_horizon_risk_with_ci(
-        ref_df.loc[ref_df["figo_binary_iii_iva"] == 1.0, "pfs_time_months"].to_numpy(float),
-        ref_df.loc[ref_df["figo_binary_iii_iva"] == 1.0, "pfs_event"].to_numpy(int),
-        36.0,
-    )["risk_raw"]
-    r_low_f = float(r_low) if not math.isnan(float(r_low)) else 0.15
-    r_high_f = float(r_high) if not math.isnan(float(r_high)) else 0.35
+    # Populate Training-locked 3-year predicted risk for Binary FIGO (never touch test outcomes when Training rows are absent)
+    locked_bin_figo = params.get("training_binary_figo_risk3y", {"IB3_IIB": 0.1445, "III_IVA": 0.3627})
+    r_low_locked = float(locked_bin_figo.get("IB3_IIB", 0.1445))
+    r_high_locked = float(locked_bin_figo.get("III_IVA", 0.3627))
+    if "cohort_3way" in df.columns and int((df["cohort_3way"] == "Training").sum()) >= 10:
+        ref_df = df[df["cohort_3way"] == "Training"]
+        r_low = km_horizon_risk_with_ci(
+            ref_df.loc[ref_df["figo_binary_iii_iva"] == 0.0, "pfs_time_months"].to_numpy(float),
+            ref_df.loc[ref_df["figo_binary_iii_iva"] == 0.0, "pfs_event"].to_numpy(int),
+            36.0,
+        )["risk_raw"]
+        r_high = km_horizon_risk_with_ci(
+            ref_df.loc[ref_df["figo_binary_iii_iva"] == 1.0, "pfs_time_months"].to_numpy(float),
+            ref_df.loc[ref_df["figo_binary_iii_iva"] == 1.0, "pfs_event"].to_numpy(int),
+            36.0,
+        )["risk_raw"]
+        r_low_f = float(r_low) if not math.isnan(float(r_low)) else r_low_locked
+        r_high_f = float(r_high) if not math.isnan(float(r_high)) else r_high_locked
+    else:
+        r_low_f, r_high_f = r_low_locked, r_high_locked
     df["figo_binary_risk3y"] = np.where(df["figo_binary_iii_iva"].to_numpy(float) > 0.5, r_high_f, r_low_f)
 
     return df
@@ -424,18 +436,24 @@ def paired_bootstrap_delta_c_index(
             p_wald = float(math.erfc(z_wald / math.sqrt(2.0)))
         else:
             p_wald = 1.0 if abs(delta_pt) <= 1e-12 else 0.0
+        ca_ci = [round(float(np.percentile(ca_bs, 2.5)), 3), round(float(np.percentile(ca_bs, 97.5)), 3)]
+        cb_ci = [round(float(np.percentile(cb_bs, 2.5)), 3), round(float(np.percentile(cb_bs, 97.5)), 3)]
+        d_ci = [round(float(np.percentile(d_arr, 2.5)), 3), round(float(np.percentile(d_arr, 97.5)), 3)]
     else:
         se_boot = float("nan")
         p_wald = float("nan")
+        ca_ci = [float("nan"), float("nan")]
+        cb_ci = [float("nan"), float("nan")]
+        d_ci = [float("nan"), float("nan")]
 
     return {
-        "c_index_a": round(ca_pt, 3),
-        "c_index_a_ci95": [round(float(np.percentile(ca_bs, 2.5)), 3), round(float(np.percentile(ca_bs, 97.5)), 3)],
-        "c_index_b": round(cb_pt, 3),
-        "c_index_b_ci95": [round(float(np.percentile(cb_bs, 2.5)), 3), round(float(np.percentile(cb_bs, 97.5)), 3)],
-        "delta_a_minus_b": round(delta_pt, 3),
+        "c_index_a": round(ca_pt, 3) if not math.isnan(ca_pt) else float("nan"),
+        "c_index_a_ci95": ca_ci,
+        "c_index_b": round(cb_pt, 3) if not math.isnan(cb_pt) else float("nan"),
+        "c_index_b_ci95": cb_ci,
+        "delta_a_minus_b": round(delta_pt, 3) if not math.isnan(delta_pt) else float("nan"),
         "delta_se_boot": round(se_boot, 4) if not math.isnan(se_boot) else float("nan"),
-        "delta_ci95": [round(float(np.percentile(d_arr, 2.5)), 3), round(float(np.percentile(d_arr, 97.5)), 3)],
+        "delta_ci95": d_ci,
         "p_value_raw": p_wald,
         "p_value": round(p_wald, 4) if not math.isnan(p_wald) else float("nan"),
     }
@@ -564,20 +582,33 @@ def evaluate_cohort(df_sub: pd.DataFrame, lp_col: str = "mspace_lp", pred3y_col:
     auc_3y = ipcw_cumulative_dynamic_auc(t, e, lp, 36.0)
     km = km_horizon_risk_with_ci(t, e, 36.0)
 
-    obs_p = max(float(km["risk_raw"]), 1e-6)
     pred_p = max(float(np.mean(pred)), 1e-6)
-    se_obs = max(float(km["se_risk"]), 1e-4)
-    oe = obs_p / pred_p
-    se_log_oe = se_obs / obs_p
-    oe_ci = [round(oe * math.exp(-1.96 * se_log_oe), 2), round(oe * math.exp(1.96 * se_log_oe), 2)]
+    obs_raw = float(km["risk_raw"])
+    if math.isnan(obs_raw) or km["events_by_t"] == 0:
+        oe_val, oe_ci = None, [None, None]
+        gamma0_val, gamma0_ci = None, [None, None]
+    else:
+        obs_p = max(obs_raw, 1e-6)
+        se_obs = max(float(km["se_risk"]), 1e-4)
+        oe = obs_p / pred_p
+        se_log_oe = se_obs / obs_p
+        oe_val = round(oe, 2)
+        oe_ci = [round(oe * math.exp(-1.96 * se_log_oe), 2), round(oe * math.exp(1.96 * se_log_oe), 2)]
+        gamma0 = math.log(-math.log(1.0 - min(obs_p, 0.9999))) - math.log(-math.log(1.0 - min(pred_p, 0.9999)))
+        se_gamma0 = se_obs / ((1.0 - min(obs_p, 0.9999)) * abs(math.log(1.0 - min(obs_p, 0.9999))))
+        gamma0_val = round(gamma0, 3)
+        gamma0_ci = [round(gamma0 - 1.96 * se_gamma0, 3), round(gamma0 + 1.96 * se_gamma0, 3)]
 
-    gamma0 = math.log(-math.log(1.0 - min(obs_p, 0.9999))) - math.log(-math.log(1.0 - min(pred_p, 0.9999)))
-    se_gamma0 = se_obs / ((1.0 - min(obs_p, 0.9999)) * abs(math.log(1.0 - min(obs_p, 0.9999))))
-
-    cph = CoxPHFitter()
-    cph.fit(pd.DataFrame({"T": np.minimum(t, 60.0), "E": np.where(t > 60.0, 0, e), "lp": lp}), "T", "E")
-    slope = float(cph.params_["lp"])
-    slope_se = float(cph.standard_errors_["lp"])
+    e60 = np.where(t > 60.0, 0, e)
+    if int(e60.sum()) >= 2 and float(np.std(lp)) > 1e-12:
+        cph = CoxPHFitter()
+        cph.fit(pd.DataFrame({"T": np.minimum(t, 60.0), "E": e60, "lp": lp}), "T", "E")
+        slope = float(cph.params_["lp"])
+        slope_se = float(cph.standard_errors_["lp"])
+        slope_val = round(slope, 2)
+        slope_ci = [round(slope - 1.96 * slope_se, 2), round(slope + 1.96 * slope_se, 2)]
+    else:
+        slope_val, slope_ci = None, [None, None]
 
     local_bands = {}
     for blbl, lo, hi in [("band_10_to_20pct", 0.10, 0.20), ("band_22p5_to_37p5pct", 0.225, 0.375)]:
@@ -596,17 +627,17 @@ def evaluate_cohort(df_sub: pd.DataFrame, lp_col: str = "mspace_lp", pred3y_col:
         "n": int(len(df_sub)),
         "events": int(e.sum()),
         "events_3y": km["events_by_t"],
-        "c_index_60m": round(c_idx, 3),
+        "c_index_60m": round(c_idx, 3) if not math.isnan(c_idx) else None,
         "auc_36m_ipcw": round(auc_3y, 3) if not math.isnan(auc_3y) else None,
-        "obs_3yr_risk_pct": km["risk_pct"],
+        "obs_3yr_risk_pct": km["risk_pct"] if not math.isnan(float(km["risk_pct"])) else None,
         "obs_3yr_ci95_pct": km["risk_ci95_pct"],
         "mean_pred_3yr_risk_pct": round(100.0 * pred_p, 1),
-        "oe_ratio_3yr": round(oe, 2),
+        "oe_ratio_3yr": oe_val,
         "oe_ci95": oe_ci,
-        "cumhaz_offset_gamma0": round(gamma0, 3),
-        "cumhaz_offset_ci95": [round(gamma0 - 1.96 * se_gamma0, 3), round(gamma0 + 1.96 * se_gamma0, 3)],
-        "calibration_slope": round(slope, 2),
-        "calibration_slope_ci95": [round(slope - 1.96 * slope_se, 2), round(slope + 1.96 * slope_se, 2)],
+        "cumhaz_offset_gamma0": gamma0_val,
+        "cumhaz_offset_ci95": gamma0_ci,
+        "calibration_slope": slope_val,
+        "calibration_slope_ci95": slope_ci,
         "local_threshold_calibration": local_bands,
     }
 
@@ -615,6 +646,7 @@ def evaluate_reclassification_3x3(
     df_sub: pd.DataFrame,
     ref_tier_col: str = "clinical_tier",
     new_tier_col: str = "mspace_tier",
+    strata: Optional[Sequence] = None,
     n_boot: int = 500,
     seed: int = 20261216,
 ) -> Dict[str, object]:
@@ -649,25 +681,35 @@ def evaluate_reclassification_3x3(
 
     def _km_cat_nri(tv: np.ndarray, ev: np.ndarray, rr: np.ndarray, rn: np.ndarray) -> Tuple[float, float, float]:
         ka = km_horizon_risk_with_ci(tv, ev, 36.0)
-        p_e = max(float(ka["risk_raw"]), 1e-6) if not math.isnan(float(ka["risk_raw"])) else 1e-6
+        r_all = float(ka["risk_raw"])
+        if math.isnan(r_all) or ka["events_by_t"] == 0 or r_all >= 1.0:
+            return float("nan"), float("nan"), float("nan")
         um, dm = rn > rr, rn < rr
         pu, pd_v = float(um.mean()), float(dm.mean())
         ru = float(km_horizon_risk_with_ci(tv[um], ev[um], 36.0)["risk_raw"]) if um.any() else 0.0
         rd = float(km_horizon_risk_with_ci(tv[dm], ev[dm], 36.0)["risk_raw"]) if dm.any() else 0.0
         ru = 0.0 if math.isnan(ru) else ru
         rd = 0.0 if math.isnan(rd) else rd
-        nri_ev = (ru * pu - rd * pd_v) / p_e
-        nri_ne = ((1.0 - rd) * pd_v - (1.0 - ru) * pu) / max(1.0 - p_e, 1e-6)
+        nri_ev = (ru * pu - rd * pd_v) / max(r_all, 1e-6)
+        nri_ne = ((1.0 - rd) * pd_v - (1.0 - ru) * pu) / max(1.0 - r_all, 1e-6)
         return nri_ev, nri_ne, nri_ev + nri_ne
 
     nri_e, nri_ne, _ = _km_cat_nri(t, e, r_ref, r_new)
     rng = np.random.default_rng(seed)
+    if strata is not None:
+        st_arr = np.asarray(strata)
+        groups = [np.where(st_arr == u)[0] for u in pd.unique(st_arr)]
+    else:
+        groups = [np.arange(len(t))]
+
     bs_tot = []
-    for _ in range(n_boot):
-        idx = rng.integers(0, len(t), size=len(t))
-        if e[idx].sum() >= 3:
-            _, _, tot_b = _km_cat_nri(t[idx], e[idx], r_ref[idx], r_new[idx])
-            bs_tot.append(tot_b)
+    if not math.isnan(nri_e):
+        for _ in range(n_boot):
+            idx = np.concatenate([rng.choice(g, size=len(g), replace=True) for g in groups])
+            if e[idx].sum() >= 3:
+                _, _, tot_b = _km_cat_nri(t[idx], e[idx], r_ref[idx], r_new[idx])
+                if not math.isnan(tot_b):
+                    bs_tot.append(tot_b)
 
     return {
         "n": int(len(t)),
@@ -675,10 +717,10 @@ def evaluate_reclassification_3x3(
         "downgraded_summary": {"n": km_dn["n"], "events_3y": km_dn["events_by_t"], "obs_3yr_risk_pct": km_dn["risk_pct"], "ci95": km_dn["risk_ci95_pct"]},
         "concordant_n": int((r_new == r_ref).sum()),
         "categorical_nri_3yr": {
-            "event_nri": round(nri_e, 3),
-            "nonevent_nri": round(nri_ne, 3),
-            "total_nri": round(round(nri_e, 3) + round(nri_ne, 3), 3),
-            "ci95": [round(float(np.percentile(bs_tot, 2.5)), 3), round(float(np.percentile(bs_tot, 97.5)), 3)] if bs_tot else [None, None],
+            "event_nri": round(nri_e, 3) if not math.isnan(nri_e) else None,
+            "nonevent_nri": round(nri_ne, 3) if not math.isnan(nri_ne) else None,
+            "total_nri": round(round(nri_e, 3) + round(nri_ne, 3), 3) if not (math.isnan(nri_e) or math.isnan(nri_ne)) else None,
+            "ci95": [round(float(np.percentile(bs_tot, 2.5)), 3), round(float(np.percentile(bs_tot, 97.5)), 3)] if len(bs_tot) >= 2 else [None, None],
         },
         "cells_3x3": cells,
     }
@@ -730,18 +772,20 @@ def evaluate_granular_8stage_figo(df: pd.DataFrame, n_boot: int = 500, seed: int
     """Fit granular 8-stage 2018 FIGO (IB3-IVA) Cox model in Training and compare against locked mSPACE (500 resamples)."""
     if "figo_2018_stage" not in df.columns or "cohort_3way" not in df.columns:
         return {}
-    tr = df[df["cohort_3way"] == "Training"].copy()
+    df_norm = df.copy()
+    df_norm["_figo8_norm"] = _normalize_figo_8stage_series(df_norm["figo_2018_stage"])
+    tr = df_norm[df_norm["cohort_3way"] == "Training"].copy()
     if len(tr) < 20:
         return {}
 
-    present_stages = [stg for stg in FIGO_8_STAGES[1:] if (tr["figo_2018_stage"].astype(str).str.strip() == stg).sum() >= 1]
+    present_stages = [stg for stg in FIGO_8_STAGES[1:] if (tr["_figo8_norm"] == stg).sum() >= 1]
 
     def _design(sub: pd.DataFrame) -> pd.DataFrame:
         out = pd.DataFrame({
             "T": np.minimum(sub["pfs_time_months"].to_numpy(float), 60.0),
             "E": np.where(sub["pfs_time_months"].to_numpy(float) > 60.0, 0, sub["pfs_event"].to_numpy(int)),
         })
-        st_vec = sub["figo_2018_stage"].astype(str).str.strip().to_numpy()
+        st_vec = sub["_figo8_norm"].to_numpy()
         for stg in present_stages:
             out[f"S_{stg}"] = (st_vec == stg).astype(float)
         return out
@@ -754,14 +798,14 @@ def evaluate_granular_8stage_figo(df: pd.DataFrame, n_boot: int = 500, seed: int
         cph.fit(_design(tr), duration_col="T", event_col="E")
 
     cohort_masks = [
-        ("Training", df["cohort_3way"] == "Training"),
-        ("Internal_Test", df["cohort_3way"] == "Internal_Test"),
-        ("External_Test", df["cohort_3way"] == "External_Test"),
-        ("Pooled_Test", df["cohort_3way"].isin(["Internal_Test", "External_Test"])),
+        ("Training", df_norm["cohort_3way"] == "Training"),
+        ("Internal_Test", df_norm["cohort_3way"] == "Internal_Test"),
+        ("External_Test", df_norm["cohort_3way"] == "External_Test"),
+        ("Pooled_Test", df_norm["cohort_3way"].isin(["Internal_Test", "External_Test"])),
     ]
     out_res = {}
     for cname, mask in cohort_masks:
-        sub = df[mask]
+        sub = df_norm[mask]
         if len(sub) < 10:
             continue
         X_s = _design(sub).drop(columns=["T", "E"])
@@ -900,7 +944,18 @@ def censoring_adjusted_dca_3yr(
     g_t_arr, g_v_arr = _censoring_km_curve(t, e)
     g_36 = float(_eval_step_curve(g_t_arr, g_v_arr, np.array([36.0]))[0])
     km_all = km_horizon_risk_with_ci(t, e, 36.0)
-    r_all_km = float(km_all["risk_raw"]) if not math.isnan(float(km_all["risk_raw"])) else 0.0
+    if math.isnan(float(km_all["risk_raw"])) or (int((t > 36.0).sum()) == 0 and int(((t <= 36.0) & (e == 1)).sum()) == 0):
+        return {
+            f"pt_{int(round(100*pt))}pct": {
+                "nb_model_ipcw": float("nan"),
+                "nb_treat_all_ipcw": float("nan"),
+                "nb_model_km": float("nan"),
+                "nb_treat_all_km": float("nan"),
+                "prop_screen_positive_pct": round(100.0 * float((p >= pt).mean()), 1) if len(p) else float("nan"),
+            }
+            for pt in thresholds
+        }
+    r_all_km = float(km_all["risk_raw"])
 
     cases_36 = (t <= 36.0) & (e == 1)
     w_cases_all = np.zeros(len(t), dtype=float)
@@ -952,6 +1007,15 @@ def evaluate_exploratory_baseline_hazard_recalibration(
     s_ind = 1.0 - p_locked
 
     obs_risk = float(km_horizon_risk_with_ci(t, e, 36.0)["risk_raw"])
+    if math.isnan(obs_risk) or obs_risk <= 0.0 or obs_risk >= 1.0:
+        return {
+            "s0_36_locked": s0_36_locked,
+            "recalibration_factor_alpha": None,
+            "s0_36_recalibrated": None,
+            "locked_mean_pred_pct": round(100.0 * float(p_locked.mean()), 1) if len(p_locked) else None,
+            "post_recal_mean_pred_pct": None,
+            "post_recal_oe_ratio": None,
+        }
     lo_a, hi_a = 0.05, 10.0
     for _ in range(70):
         mid = 0.5 * (lo_a + hi_a)
@@ -1086,7 +1150,9 @@ def run_full_reproduction_pipeline(
         report["dca_3yr"][key] = dm
         report["paired_delta_c_index"][key] = pd_m
         if key != "Training":
-            report["reclassification_15_30"][key] = evaluate_reclassification_3x3(part, "clinical_tier", "mspace_tier", n_boot=n_boot, seed=seed)
+            report["reclassification_15_30"][key] = evaluate_reclassification_3x3(
+                part, "clinical_tier", "mspace_tier", strata=strata, n_boot=n_boot, seed=seed
+            )
 
     if cohort_col and set(df[cohort_col]).issuperset({"Internal_Test", "External_Test"}):
         pooled = df[df[cohort_col].isin(["Internal_Test", "External_Test"])]
@@ -1095,7 +1161,9 @@ def run_full_reproduction_pipeline(
         report["cohorts"]["Pooled_Test"] = cm_p
         report["dca_3yr"]["Pooled_Test"] = dm_p
         report["paired_delta_c_index"]["Pooled_Test"] = pd_p
-        report["reclassification_15_30"]["Pooled_Test"] = evaluate_reclassification_3x3(pooled, "clinical_tier", "mspace_tier", n_boot=n_boot, seed=seed)
+        report["reclassification_15_30"]["Pooled_Test"] = evaluate_reclassification_3x3(
+            pooled, "clinical_tier", "mspace_tier", strata=p_strata, n_boot=n_boot, seed=seed
+        )
         if "mspace_auto_tier" in pooled.columns:
             report["manual_vs_auto_migration_pooled"] = evaluate_manual_vs_auto_migration_3x3(pooled)
         in_test = df[df[cohort_col] == "Internal_Test"]
